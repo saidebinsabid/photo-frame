@@ -11,7 +11,7 @@ export default function App() {
   const [imageUrl, setImageUrl] = useState('')
   const [name, setName] = useState(() => localStorage.getItem('pf_name') || '')
   const [institution, setInstitution] = useState(() => localStorage.getItem('pf_inst') || '')
-  const [session, setSession] = useState(() => localStorage.getItem('pf_session') || '')
+
   const [frameLoaded, setFrameLoaded] = useState(false)
   const [dragging, setDragging] = useState(false)
 
@@ -24,12 +24,21 @@ export default function App() {
 
   const updateName = (v) => { setName(v); localStorage.setItem('pf_name', v) }
   const updateInst = (v) => { setInstitution(v); localStorage.setItem('pf_inst', v) }
-  const updateSession = (v) => { setSession(v); localStorage.setItem('pf_session', v) }
 
-  // Preload frame
+
+  // Preload frame & fonts
   useEffect(() => {
     const frame = new window.Image()
-    frame.onload = () => { frameRef.current = frame; setFrameLoaded(true) }
+    frame.onload = () => {
+      frameRef.current = frame
+      // Force font loading because canvas doesn't trigger auto-download
+      Promise.all([
+        document.fonts.load('800 16px Saira'),
+        document.fonts.load('600 16px "Libre Franklin"')
+      ]).then(() => {
+        setFrameLoaded(true)
+      })
+    }
     frame.src = frameSrc
   }, [])
 
@@ -132,31 +141,54 @@ export default function App() {
       ctx.drawImage(frame, 0, 0, W, H)
 
       // 5. Text in bottom white box
-      const TY = Math.round(H * 0.64)
-      const TW = Math.round(W * 0.785)
-      const TX = Math.round(W * 0.095)
-      const TH = Math.round(H * 0.30)
-      const tcx = TX + TW / 2
+      const TY = Math.round(H * 0.655) // Exact start of the white box (approx)
+      const TH = Math.round(H * 0.28) // Exact height of the white box
+
+      // Shifted slightly right to visually center considering the frame's left overlap
+      const tcx = Math.round(W * 0.515)
+      const maxTextWidth = Math.round(W * 0.70) // Max width before wrapping
 
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
 
+      // Helper function to wrap text
+      const wrapText = (context, text, x, y, maxWidth, lineHeight) => {
+        const words = text.split(' ')
+        let line = ''
+        const lines = []
+
+        for (let n = 0; n < words.length; n++) {
+          const testLine = line + words[n] + ' '
+          const metrics = context.measureText(testLine)
+          if (metrics.width > maxWidth && n > 0) {
+            lines.push(line)
+            line = words[n] + ' '
+          } else {
+            line = testLine
+          }
+        }
+        lines.push(line)
+
+        let currentY = y - ((lines.length - 1) * lineHeight) / 2
+        for (let i = 0; i < lines.length; i++) {
+          context.fillText(lines[i].trim(), x, currentY)
+          currentY += lineHeight
+        }
+      }
+
+      // Draw Name (Centered in the upper half of the white box)
       ctx.save()
-      ctx.font = `800 ${Math.round(W * 0.048)}px Inter,Arial,sans-serif`
+      const nameFontSize = Math.round(W * 0.065)
+      ctx.font = `800 ${nameFontSize}px Saira, sans-serif`
       ctx.fillStyle = '#1a1a1a'
-      ctx.fillText(name || 'Student Name', tcx, TY + TH * 0.30)
+      wrapText(ctx, name || 'Student Name', tcx, TY + TH * 0.42, maxTextWidth, nameFontSize * 1.1)
       ctx.restore()
 
       ctx.save()
-      ctx.font = `600 ${Math.round(W * 0.038)}px Inter,Arial,sans-serif`
+      const instFontSize = Math.round(W * 0.052)
+      ctx.font = `600 ${instFontSize}px "Libre Franklin", sans-serif`
       ctx.fillStyle = '#0d9488'
-      ctx.fillText(institution || 'Institute Name', tcx, TY + TH * 0.55)
-      ctx.restore()
-
-      ctx.save()
-      ctx.font = `700 ${Math.round(W * 0.034)}px Inter,Arial,sans-serif`
-      ctx.fillStyle = '#333333'
-      ctx.fillText(session || 'Session', tcx, TY + TH * 0.78)
+      wrapText(ctx, institution || 'Institute Name', tcx, TY + TH * 0.61, maxTextWidth, instFontSize * 1.2)
       ctx.restore()
     }
 
@@ -175,7 +207,7 @@ export default function App() {
       imgRef.current = null
       redraw(null)
     }
-  }, [photoSrc, name, institution, session, frameLoaded, scale, panX, panY, getPhotoArea])
+  }, [photoSrc, name, institution, frameLoaded, scale, panX, panY, getPhotoArea])
 
   // ─── Mouse / touch handlers for dragging the photo ─────────────────────
   const getCanvasScale = () => {
@@ -342,7 +374,6 @@ export default function App() {
             {[
               { label: 'Student Name', val: name, set: updateName, ph: 'Mst. Sharmin Islam' },
               { label: 'Institute Name', val: institution, set: updateInst, ph: 'Khulna Polytechnic Institute' },
-              { label: 'Session', val: session, set: updateSession, ph: '2023-2024' },
             ].map(({ label, val, set, ph }) => (
               <div key={label} className="flex flex-col gap-1">
                 <span className="text-xs font-semibold uppercase tracking-widest text-gray-400">{label}</span>
